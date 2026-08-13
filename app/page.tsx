@@ -7,6 +7,7 @@ import { ComparisonTable } from "@/components/comparison-table";
 import { PerformanceChart } from "@/components/charts/performance-chart";
 import { AllocationChart } from "@/components/charts/allocation-chart";
 import { ForecastSection } from "@/components/charts/forecast-section";
+import { LivePricePanel } from "@/components/charts/live-price-panel";
 import { NewsPanel } from "@/components/news-panel";
 import { AssetDetailModal } from "@/components/asset-detail-modal";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -49,6 +50,7 @@ export default function Home() {
           <div className="grid gap-5 xl:grid-cols-5">
             <div className="flex flex-col gap-5 xl:col-span-3">
               <PerformanceChart assets={assets} />
+              <LivePricePanel />
               <AllocationChart assets={assets} />
               <ForecastSection assets={assets} />
             </div>

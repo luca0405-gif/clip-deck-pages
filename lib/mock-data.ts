@@ -48,11 +48,25 @@ function genPriceHistory(
   const monthlyDrift = annualDrift / 12;
   const monthlyVol = annualVol / Math.sqrt(12);
   let value = 100;
-  const points: PricePoint[] = [{ date: monthsAgo(months), value: 100 }];
+  const points: PricePoint[] = [
+    { date: monthsAgo(months), value: 100, open: 100, high: 100, low: 100 },
+  ];
   for (let i = months - 1; i >= 0; i--) {
+    const open = value;
     const shock = (rand() - 0.5) * 2 * monthlyVol;
     value = value * (1 + monthlyDrift / 100 + shock / 100);
-    points.push({ date: monthsAgo(i), value: Math.round(value * 100) / 100 });
+    const close = value;
+    // synthetic intra-period range for candlestick rendering
+    const range = Math.abs(close - open) + open * (monthlyVol / 100) * rand() * 0.6;
+    const high = Math.max(open, close) + range * rand() * 0.5;
+    const low = Math.max(Math.min(open, close) - range * rand() * 0.5, 0.01);
+    points.push({
+      date: monthsAgo(i),
+      value: Math.round(close * 100) / 100,
+      open: Math.round(open * 100) / 100,
+      high: Math.round(high * 100) / 100,
+      low: Math.round(low * 100) / 100,
+    });
   }
   return points;
 }

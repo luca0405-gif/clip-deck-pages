@@ -4,7 +4,10 @@ export type Sentiment = "Bullisch" | "Neutral" | "Bärisch";
 
 export interface PricePoint {
   date: string; // ISO date
-  value: number; // normalized index, 100 = start
+  value: number; // close, normalized index (100 = start)
+  open: number;
+  high: number;
+  low: number;
 }
 
 export interface AllocationSlice {

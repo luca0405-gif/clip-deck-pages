@@ -15,7 +15,8 @@
  *    Anthropic Claude) run server-side over the raw article text.
  */
 
-import type { Asset, AssetWithNews, NewsItem, Sentiment } from "./types";
+import type { Asset, AssetWithNews, NewsItem, PricePoint, Sentiment } from "./types";
+import { getLiveSymbol } from "./live-symbols";
 import {
   ASSETS,
   getAssetById,
@@ -118,4 +119,49 @@ export async function apiAnalyzeSentiment(
 export async function apiGetForecast(assetId: string) {
   const asset = await apiGetAsset(assetId);
   return asset?.forecast;
+}
+
+// --- Live price data (Stooq, keyless, best-effort) ------------------------
+
+export interface LiveHistoryResult {
+  symbol: string;
+  points: PricePoint[];
+}
+
+/**
+ * Fetches real daily OHLC history via our own /api/quote proxy route
+ * (app/api/quote/[symbol]/route.ts), which in turn calls Stooq server-side.
+ *
+ * Returns `null` when the asset has no known live symbol mapped (see
+ * lib/live-symbols.ts — currently only the 5 individual stocks). Throws when
+ * a symbol is mapped but the fetch/parse fails, so callers can distinguish
+ * "not supported" from "temporarily unavailable" and fall back to mock data
+ * accordingly.
+ *
+ * UNVERIFIED: built and reviewed, but never exercised against a real
+ * response — this dev sandbox's network policy blocks stooq.com outright.
+ * Confirm it works once deployed somewhere with normal internet access.
+ */
+export async function apiFetchLiveHistory(assetId: string): Promise<LiveHistoryResult | null> {
+  const symbol = getLiveSymbol(assetId);
+  if (!symbol) return null;
+
+  const res = await fetch(`/api/quote/${encodeURIComponent(symbol)}`);
+  const body = await res.json();
+
+  if (!res.ok) {
+    throw new Error(body?.error ?? `Live-Daten nicht verfügbar (Status ${res.status})`);
+  }
+
+  const points: PricePoint[] = body.points.map(
+    (p: { date: string; open: number; high: number; low: number; close: number }) => ({
+      date: p.date,
+      value: p.close,
+      open: p.open,
+      high: p.high,
+      low: p.low,
+    })
+  );
+
+  return { symbol: body.symbol, points };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid,
   Legend,
@@ -13,31 +13,37 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ChartTooltipCard } from "@/components/charts/chart-tooltip";
+import { CandlestickChart } from "@/components/charts/candlestick-chart";
 import { CATEGORICAL_PALETTE, CHART_CHROME } from "@/lib/chart-colors";
+import { PERIODS, sliceForPeriod, type Period } from "@/lib/period";
 import { formatDate, formatPercent } from "@/lib/utils";
 import type { Asset } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type Period = "1J" | "3J" | "YTD";
-
-function sliceForPeriod(asset: Asset, period: Period) {
-  const history = asset.priceHistory;
-  if (period === "1J") return history.slice(-13);
-  if (period === "YTD") {
-    const year = new Date(history[history.length - 1].date).getUTCFullYear();
-    const idx = history.findIndex((p) => new Date(p.date).getUTCFullYear() === year);
-    return history.slice(idx === -1 ? 0 : idx);
-  }
-  return history;
-}
+type ViewMode = "line" | "candles";
 
 export function PerformanceChart({ assets }: { assets: Asset[] }) {
   const [period, setPeriod] = useState<Period>("3J");
+  const [view, setView] = useState<ViewMode>("line");
+  const [candleAssetId, setCandleAssetId] = useState<string | undefined>(assets[0]?.id);
+
+  useEffect(() => {
+    if (!assets.find((a) => a.id === candleAssetId)) {
+      setCandleAssetId(assets[0]?.id);
+    }
+  }, [assets, candleAssetId]);
 
   const data = useMemo(() => {
     if (assets.length === 0) return [];
-    const sliced = assets.map((a) => sliceForPeriod(a, period));
+    const sliced = assets.map((a) => sliceForPeriod(a.priceHistory, period));
     const len = Math.min(...sliced.map((s) => s.length));
     const rows: Record<string, number | string>[] = [];
     for (let i = 0; i < len; i++) {
@@ -53,25 +59,58 @@ export function PerformanceChart({ assets }: { assets: Asset[] }) {
     return rows;
   }, [assets, period]);
 
+  const candleAsset = assets.find((a) => a.id === candleAssetId) ?? assets[0];
+
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0">
         <div>
           <CardTitle>Performance-Verlauf</CardTitle>
-          <CardDescription>Normiert auf % seit Startpunkt</CardDescription>
+          <CardDescription>
+            {view === "line" ? "Normiert auf % seit Startpunkt" : "Kerzenchart (OHLC), normierter Index"}
+          </CardDescription>
         </div>
-        <div className="flex gap-1 rounded-md bg-secondary/50 p-1">
-          {(["1J", "3J", "YTD"] as Period[]).map((p) => (
-            <Button
-              key={p}
-              size="sm"
-              variant={period === p ? "default" : "ghost"}
-              className={cn("h-6 px-2 text-[11px]", period !== p && "text-muted-foreground")}
-              onClick={() => setPeriod(p)}
-            >
-              {p}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-md bg-secondary/50 p-1">
+            {(["line", "candles"] as ViewMode[]).map((v) => (
+              <Button
+                key={v}
+                size="sm"
+                variant={view === v ? "default" : "ghost"}
+                className={cn("h-6 px-2 text-[11px]", view !== v && "text-muted-foreground")}
+                onClick={() => setView(v)}
+              >
+                {v === "line" ? "Linie" : "Kerzen"}
+              </Button>
+            ))}
+          </div>
+          <div className="flex gap-1 rounded-md bg-secondary/50 p-1">
+            {PERIODS.map((p) => (
+              <Button
+                key={p}
+                size="sm"
+                variant={period === p ? "default" : "ghost"}
+                className={cn("h-6 px-2 text-[11px]", period !== p && "text-muted-foreground")}
+                onClick={() => setPeriod(p)}
+              >
+                {p}
+              </Button>
+            ))}
+          </div>
+          {view === "candles" && assets.length > 1 && (
+            <Select value={candleAsset?.id} onValueChange={setCandleAssetId}>
+              <SelectTrigger className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {assets.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.ticker}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
       </CardHeader>
       <CardContent>
@@ -79,6 +118,8 @@ export function PerformanceChart({ assets }: { assets: Asset[] }) {
           <div className="flex h-72 items-center justify-center text-sm text-muted-foreground">
             Wähle Assets aus, um den Kursverlauf zu vergleichen.
           </div>
+        ) : view === "candles" ? (
+          candleAsset && <CandlestickChart points={candleAsset.priceHistory} period={period} />
         ) : (
           <ResponsiveContainer width="100%" height={320}>
             <LineChart data={data} margin={{ top: 4, right: 12, left: -12, bottom: 0 }}>
